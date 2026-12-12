@@ -31,3 +31,24 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 checks/gate.py secrets
+      - name: Exercise the detector with a runner-only fictional marker
+        if: >-
+          github.event.pull_request.head.repo.full_name == 'hrmgr-instinct-bot/hrmgr-main-gate-rehearsal' &&
+          github.event.pull_request.head.ref == 'rehearsal/negative-secret-canary'
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+
+          fixture = Path('site/style.css')
+          original = fixture.read_bytes()
+          # The complete non-credential marker exists only in runner memory and worktree.
+          marker = b'HRMGR_' + b'FAKE_SECRET_' + b'FICTIONALCI0123456789'
+          try:
+              fixture.write_bytes(original + b'\n/* ' + marker + b' */\n')
+              result = subprocess.run(['python3', 'checks/gate.py', 'secrets'], check=False)
+          finally:
+              fixture.write_bytes(original)
+          raise SystemExit(result.returncode)
+          PY
